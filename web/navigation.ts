@@ -6,6 +6,17 @@ const wrap = (n: number) => n - 360 * Math.floor((n + 180) / 360);
 export const globeRadius = (width: number, height: number, k: number) =>
   Math.min(width, height) * 0.425 * k;
 
+// Open close enough to fill the view, with the farthest place still in frame.
+export function fitGlobe(farthest: number) {
+  return clamp(0.95 / Math.sin(clamp(farthest, 0.01, Math.PI / 2)), 1, 14);
+}
+// Come close enough to separate a place from its nearest neighbour.
+export function placeZoom(nearest: number, width: number, height: number) {
+  const radius = globeRadius(width, height, 1);
+  if (radius <= 0 || !(nearest > 0)) return 3;
+  return clamp(44 / (nearest * radius), 3, 14);
+}
+
 // Pixel deltas describe the motion of the surface under the user's fingers.
 export function rotateGlobe(
   camera: Camera,

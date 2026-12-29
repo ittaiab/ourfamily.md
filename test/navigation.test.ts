@@ -6,6 +6,8 @@ import {
   rotateGlobe,
   wheelAction,
   zoomGlobe,
+  fitGlobe,
+  placeZoom,
 } from "../web/navigation.ts";
 import { span, density, matches, shiftPeriod } from "../web/periods.ts";
 
@@ -146,4 +148,15 @@ test("a large classic tree can pinch from and back to its fitted overview", () =
   );
   assert.equal(pinch([0, 0], [150, 0]).k, 0.09);
   assert.equal(pinch([0, 0], [30, 0]).k, 0.06);
+});
+
+test("the globe opens on the family and separates close places", () => {
+  assert.equal(fitGlobe(Math.PI), 1);
+  assert(fitGlobe(0.5) > 1.9 && fitGlobe(0.5) < 2);
+  assert.equal(fitGlobe(0), 14);
+  assert.equal(placeZoom(Infinity, 800, 800), 3);
+  assert.equal(placeZoom(0, 800, 800), 3);
+  assert.equal(placeZoom(0.0001, 800, 800), 14);
+  const k = placeZoom(0.02, 800, 800);
+  assert(Math.abs(0.02 * 340 * k - 44) < 0.001);
 });

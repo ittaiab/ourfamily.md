@@ -1796,3 +1796,17 @@ body:lang(he) {
   color: var(--faded);
   pointer-events: none;
 }
+.mapLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mapLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mapLinks svg {
+  width: 14px;
+  height: 14px;
+}

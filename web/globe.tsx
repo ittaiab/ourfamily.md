@@ -1,4 +1,11 @@
-import { globeRadius, rotateGlobe, zoomGlobe, wheelAction } from "./navigation";
+import {
+  fitGlobe,
+  globeRadius,
+  placeZoom,
+  rotateGlobe,
+  zoomGlobe,
+  wheelAction,
+} from "./navigation";
 import { participantLabels } from "./event-display";
 import { ui, isHebrew } from "./language";
 import { useEffect, useRef, useState } from "react";
@@ -213,7 +220,11 @@ export function Globe({ g, pick }: Props) {
           coordinates: dots.map((d) => d.point),
         })
       : [10, 25];
-    position.current = { lng: center[0] || 0, lat: center[1] || 0, k: 1 };
+    const at: Pt = [center[0] || 0, center[1] || 0];
+    const k = dots.length
+      ? fitGlobe(Math.max(...dots.map((d) => geoDistance(at, d.point))))
+      : 1;
+    position.current = { lng: at[0], lat: at[1], k };
     active.current = "";
     draw();
   };
@@ -236,6 +247,18 @@ export function Globe({ g, pick }: Props) {
   function go(point: Pt, id: string) {
     cancelAnimationFrame(frame.current);
     active.current = id;
+    const el = canvas.current!;
+    const k = dots.some((d) => d.id === id)
+      ? placeZoom(
+          Math.min(
+            ...dots
+              .filter((d) => d.id !== id)
+              .map((d) => geoDistance(point, d.point)),
+          ),
+          el.clientWidth,
+          el.clientHeight,
+        )
+      : Math.min(3, Math.max(1.4, position.current.k));
     const start = { ...position.current },
       now = performance.now(),
       delta = ((point[0] - start.lng + 540) % 360) - 180;
@@ -247,7 +270,7 @@ export function Globe({ g, pick }: Props) {
       position.current = {
         lng: start.lng + t * delta,
         lat: start.lat + t * (point[1] - start.lat),
-        k: start.k + (Math.min(3, Math.max(1.4, start.k)) - start.k) * t,
+        k: start.k + (k - start.k) * t,
       };
       draw();
       if (t < 1) frame.current = requestAnimationFrame(tick);

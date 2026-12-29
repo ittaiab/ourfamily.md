@@ -16,6 +16,7 @@ import { ui, isHebrew, sourceType } from "./language";
 import { PdfReader } from "./pdf";
 import { Scan } from "./loading";
 import { forEvent, formatOf, isImage, sourceLinks, normalize } from "./catalog";
+import { mapLinks } from "./maps";
 import { TimeBrush } from "./timebrush";
 import { span, matches, type Selection as TimeSelection } from "./periods";
 import {
@@ -587,9 +588,17 @@ function Shelf({
     </section>
   );
 }
-function Gallery({ rows, ctx }: { rows: Media[]; ctx: Props }) {
+function Gallery({
+  rows,
+  ctx,
+  title = "Originals",
+}: {
+  rows: Media[];
+  ctx: Props;
+  title?: string;
+}) {
   return (
-    <Shelf title={ui("Originals")}>
+    <Shelf title={ui(title)}>
       {rows.map((m) => (
         <button
           type="button"
@@ -941,6 +950,14 @@ export function Detail({
           e.locations?.some((l) => l.place === id),
         ),
         ids = [...new Set(events.flatMap((e) => e.people))];
+      const pictures = g.media.filter((m) =>
+          ["Portrait", "Photo"].includes(formatOf(m)),
+        ),
+        here = pictures.filter((m) => events.some((e) => forEvent(m, e))),
+        faces = pictures.filter(
+          (m) => !here.includes(m) && m.people?.some((id) => ids.includes(id)),
+        ),
+        links = mapLinks(p);
       const aliases = [
         ...new Set([
           ...(p.aliases ?? []),
@@ -961,7 +978,28 @@ export function Detail({
               </div>
             )}
           </div>
+          {!!links.length && (
+            <div
+              className="mapLinks"
+              role="group"
+              aria-label={ui("Maps and photos online")}
+            >
+              {links.map(({ label, url }) => (
+                <a
+                  key={label}
+                  className="soft"
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {ui(label)}
+                  <ExternalLink />
+                </a>
+              ))}
+            </div>
+          )}
           <CopyText text={location.href} label="Copy link" />
+          <Gallery rows={here} ctx={ctx} title="Family photos taken here" />
           {events.length ? (
             <Section title={ui("What happened here")}>
               <EventList events={events} ctx={ctx} compact place={id} />
@@ -970,6 +1008,11 @@ export function Detail({
             <p>{ui("No events linked to this place yet.")}</p>
           )}
           <People ids={ids} ctx={ctx} />
+          <Gallery
+            rows={faces}
+            ctx={ctx}
+            title="Photos of people linked to this place"
+          />
           <Evidence ctx={ctx} refs={events.flatMap((e) => eventRefs(e))} />
         </>
       );
