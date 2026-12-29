@@ -29,20 +29,46 @@ const land = feature(earth as any, earth.objects.land as any),
   grid = geoGraticule10();
 type Pt = [number, number];
 type Dot = { id: string; point: Pt; name: string; count: number };
+// Walk up and down independently so branches can overlap at shared descendants.
+function branchPeople(g: Props["g"], person: string) {
+  const members = new Set([person]);
+  for (const direction of ["ancestors", "descendants"] as const) {
+    const visited = new Set([person]);
+    const queue = [person];
+    for (const id of queue) {
+      for (const r of g.relationships) {
+        if (r.kind !== "parent") continue;
+        const [from, to] = direction === "ancestors" ? [r.to, r.from] : [r.from, r.to];
+        if (from !== id || visited.has(to)) continue;
+        visited.add(to);
+        members.add(to);
+        queue.push(to);
+      }
+    }
+  }
+  return members;
+}
+
 export function Globe({ g, pick }: Props) {
   const surface = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     pins = useRef<HTMLDivElement>(null);
   const [query, setQ] = useState(""),
     [view, setView] = useState<"places" | "journeys">("places");
+  const [branch, setBranch] = useState("");
+  const members = branch ? branchPeople(g, branch) : undefined;
+  const eventsInBranch = members
+    ? g.events.filter((e) => e.people.some((id) => members.has(id)))
+    : g.events;
   const people = new Map(g.people.map((p) => [p.id, p]));
   const places = g.places
     .map((p) => ({
       ...p,
-      entries: g.events
+      entries: eventsInBranch
         .filter((e) => e.locations?.some((l) => l.place === p.id))
         .sort(ordered),
     }))
+    .filter((p) => !branch || p.entries.length > 0)
     .sort((a, b) => b.entries.length - a.entries.length);
   const dots: Dot[] = places
     .filter((p) => p.lng != null && p.lat != null)
@@ -52,7 +78,7 @@ export function Globe({ g, pick }: Props) {
       name: p.name,
       count: p.entries.length,
     }));
-  const journeys = g.events
+  const journeys = eventsInBranch
     .flatMap((e) => {
       const a = e.locations?.filter((l) => l.role === "origin"),
         b = e.locations?.filter((l) => l.role === "destination");
@@ -319,7 +345,7 @@ export function Globe({ g, pick }: Props) {
       cancelAnimationFrame(pending.current);
       pending.current = 0;
     };
-  }, [g]);
+  }, [g, branch]);
   const end = (e: React.PointerEvent) => pointers.current.delete(e.pointerId);
   return (
     <section className="atlas">
@@ -428,6 +454,19 @@ export function Globe({ g, pick }: Props) {
       </div>
       <div className="index">
         <div className="indexHead">
+          <label className="branchPicker">
+            {ui("Family branch")}
+            <select value={branch} onChange={(e) => {
+              active.current = "";
+              setQ("");
+              setBranch(e.target.value);
+            }}>
+              <option value="">{ui("Whole family")}</option>
+              {[...g.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) =>
+                <option key={p.id} value={p.id}>{p.name}</option>
+              )}
+            </select>
+          </label>
           <div className="switcher">
             <button
               type="button"
@@ -436,7 +475,7 @@ export function Globe({ g, pick }: Props) {
             >
               {ui("Places")}
             </button>
-            {journeys.length > 0 && (
+            {(journeys.length > 0 || branch) && (
               <button
                 type="button"
                 aria-pressed={view === "journeys"}
@@ -511,11 +550,17 @@ export function Globe({ g, pick }: Props) {
                   <small>
                     {[when(e), ...participantLabels(e, people)].join(" · ")}{" "}
                     <Confidence status={e.status} />
+                    {e.locations?.filter((l) => l.role === "possible").map((l) => (
+                      <span key={l.place}> · {ui("Possible stop")}: {places.find((p) => p.id === l.place)?.name}</span>
+                    ))}
                   </small>
                 </div>
                 <ArrowUpRight />
               </button>
             ))}
+        {view === "journeys" && !journeys.length && (
+          <p>{ui("No mapped journeys in this branch.")}</p>
+        )}
         {!places.length && (
           <p>{ui("Add event locations to see where your family lived.")}</p>
         )}
